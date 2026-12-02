@@ -14,7 +14,7 @@ button{font:inherit;font-size:20px;padding:12px 20px;border:0;border-radius:10px
 #feld{position:relative;flex:1;overflow:hidden;touch-action:none}
 #ziele{position:absolute;top:0;left:0;right:0;bottom:0;display:none;grid-template-columns:150px repeat(3,1fr);grid-template-rows:auto repeat(3,1fr);padding:4px 8px;gap:4px}
 #ziele .kopf{display:flex;align-items:center;justify-content:center;font-size:18px;color:#cbd5e1;text-align:center}
-.ziel{justify-self:center;align-self:center;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:14px;background:#27406f;line-height:1.2;text-align:center;overflow:hidden}
+.ziel{justify-self:center;align-self:center;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:14px;background:#27406f;line-height:1.2;text-align:center;overflow:hidden;white-space:nowrap}
 .ziel b{font-size:1.4em}
 .ziel.treffer{background:#2a9d55}
 .ziel.kurz{background:#d9822b}
@@ -47,13 +47,13 @@ function bauFelder(){
     DAUERN.forEach(function(d){
       var el=document.createElement('div');el.className='ziel';
       el.style.width=el.style.height=(g.v*window.innerHeight/100)+'px';
-      el.style.fontSize=Math.max(10,Math.min(18,g.v*window.innerHeight/100/5.5))+'px';
+      el.style.fontSize=Math.max(10,Math.min(18,g.v*window.innerHeight/100/7))+'px';
       ziele.appendChild(el);
-      var f={el:el,g:g,d:d,ok:0,kurz:0,dopp:0,letzt:0,breite:0};felder.push(f);zeigeFeld(f);
+      var f={el:el,g:g,d:d,ok:0,kurz:0,dopp:0,erk:0,abbr:0,letzt:0,breite:0};felder.push(f);zeigeFeld(f);
     });
   });
 }
-function zeigeFeld(f){f.el.innerHTML='<b>✓ '+f.ok+'</b><span>zu kurz '+f.kurz+'</span><span>doppelt '+f.dopp+'</span>'}
+function zeigeFeld(f){f.el.innerHTML='<b>erkannt '+f.erk+'</b><span>✓ '+f.ok+' kurz '+f.kurz+'</span><span>abbr '+f.abbr+' dopp '+f.dopp+'</span>'}
 function stat(){$('stat').textContent='Berührungen: '+nr+' · nicht erkannt: '+fehl+' · abgebrochen: '+abbruch}
 function zeige(){$('log').textContent=zeilen.slice(0,8).join('\n')}
 function feldAn(x,y){
@@ -76,7 +76,7 @@ feld.addEventListener('pointerdown',function(e){
     if(!f)info=' · daneben';
     else if(e.timeStamp-f.letzt<600){f.dopp++;info=' · doppelt (Nachprall?)';zeigeFeld(f)}
     else info=' · '+f.g.n+', '+f.d.n;
-    if(f)f.letzt=e.timeStamp;
+    if(f){f.letzt=e.timeStamp;f.erk++;zeigeFeld(f);f.el.className='ziel treffer';setTimeout(function(){f.el.className='ziel'},300)}
   }
   aktiv[e.pointerId]={t:e.timeStamp,f:f,w:Math.max(w,h),text:'#'+nr+'  '+e.pointerType+'  Größe '+w+'×'+h+info};
   zeilen.unshift(aktiv[e.pointerId].text);aktiv[e.pointerId].i=zeilen.length;zeige();stat();
@@ -85,7 +85,8 @@ function ende(e){
   var a=aktiv[e.pointerId];if(!a)return;delete aktiv[e.pointerId];
   var ab=e.type==='pointercancel';if(ab)abbruch++;
   var dauer=Math.round(e.timeStamp-a.t),i=zeilen.indexOf(a.text),zusatz='';
-  if(a.f&&!ab&&a.text.indexOf('doppelt')<0){
+  if(a.f&&ab){a.f.abbr++;zusatz='  → abgebrochen';zeigeFeld(a.f)}
+  else if(a.f&&a.text.indexOf('doppelt')<0){
     var f=a.f;
     if(dauer>=f.d.ms){f.ok++;zusatz='  → gültig';f.el.className='ziel treffer'}
     else{f.kurz++;zusatz='  → zu kurz';f.el.className='ziel kurz'}
@@ -106,7 +107,7 @@ $('modus').onclick=function(){
 $('fehl').onclick=function(){fehl++;stat()};
 $('aus').onclick=function(){
   var t=['Auswertung','Würfe nicht erkannt: '+fehl+', Abbrüche: '+abbruch];
-  felder.forEach(function(f){t.push(f.g.n+' / '+f.d.n+': gültig '+f.ok+', zu kurz '+f.kurz+', doppelt '+f.dopp)});
+  felder.forEach(function(f){t.push(f.g.n+' / '+f.d.n+': erkannt '+f.erk+', gültig '+f.ok+', zu kurz '+f.kurz+', abgebrochen '+f.abbr+', doppelt '+f.dopp)});
   zeilen=t;$('log').style.overflow='auto';$('log').textContent=t.join('\n');
   $('log').style.height='34vh';
 };
