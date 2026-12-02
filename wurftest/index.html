@@ -12,27 +12,55 @@ header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px
 button{font:inherit;font-size:20px;padding:12px 20px;border:0;border-radius:10px;background:#fff;color:#14213d}
 #stat{font-size:22px;margin-left:auto}
 #feld{position:relative;flex:1;overflow:hidden;touch-action:none}
-#ziele{position:absolute;inset:0;display:none;grid-template-columns:1fr 1fr;gap:8vmin;padding:8vmin}
-.ziel{display:flex;align-items:center;justify-content:center;border-radius:24px;background:#27406f;font-size:12vmin;font-weight:700}
+#ziele{position:absolute;top:0;left:0;right:0;bottom:0;display:none;grid-template-columns:150px repeat(3,1fr);grid-template-rows:auto repeat(3,1fr);padding:4px 8px;gap:4px}
+#ziele .kopf{display:flex;align-items:center;justify-content:center;font-size:18px;color:#cbd5e1;text-align:center}
+.ziel{justify-self:center;align-self:center;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:14px;background:#27406f;line-height:1.2;text-align:center;overflow:hidden}
+.ziel b{font-size:1.4em}
 .ziel.treffer{background:#2a9d55}
+.ziel.kurz{background:#d9822b}
 .punkt{position:absolute;border:4px solid #fca311;background:rgba(252,163,17,.3);border-radius:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;pointer-events:none}
-#log{height:26vh;overflow:hidden;background:#0b1428;padding:8px 16px;font:17px/1.5 ui-monospace,monospace;white-space:pre}
+#log{height:20vh;overflow:hidden;background:#0b1428;padding:8px 16px;font:17px/1.5 ui-monospace,monospace;white-space:pre}
 </style>
 </head>
 <body>
 <header>
-<button id="modus">Zielfelder zeigen</button>
+<button id="modus">Testfelder zeigen</button>
+<button id="fehl">Wurf nicht erkannt</button>
+<button id="aus">Auswertung</button>
 <button id="leeren">Zurücksetzen</button>
 <button id="voll">Vollbild</button>
 <div id="stat"></div>
 </header>
-<div id="feld"><div id="ziele"><div class="ziel">1</div><div class="ziel">2</div><div class="ziel">3</div><div class="ziel">4</div></div></div>
+<div id="feld"><div id="ziele"></div></div>
 <div id="log"></div>
 <script>
 var $=function(i){return document.getElementById(i)};
-var feld=$('feld'),ziele=$('ziele'),aktiv={},zeilen=[],nr=0,abbruch=0,gesperrtBis=0;
-function stat(){$('stat').textContent='Berührungen: '+nr+' · abgebrochen: '+abbruch}
-function zeige(){$('log').textContent=zeilen.slice(0,12).join('\n')}
+var feld=$('feld'),ziele=$('ziele'),aktiv={},zeilen=[],nr=0,abbruch=0,fehl=0,felder=[];
+var GROESSEN=[{n:'klein',v:7},{n:'mittel',v:11},{n:'groß',v:16}];
+var DAUERN=[{n:'sofort',ms:0},{n:'ab 40 ms',ms:40},{n:'ab 100 ms',ms:100}];
+function bauFelder(){
+  ziele.innerHTML='';felder=[];
+  ziele.appendChild(document.createElement('div'));
+  DAUERN.forEach(function(d){var k=document.createElement('div');k.className='kopf';k.textContent='Kontakt '+d.n;ziele.appendChild(k)});
+  GROESSEN.forEach(function(g){
+    var k=document.createElement('div');k.className='kopf';k.textContent=g.n+' ('+g.v+'% der Bildschirmhöhe)';ziele.appendChild(k);
+    DAUERN.forEach(function(d){
+      var el=document.createElement('div');el.className='ziel';
+      el.style.width=el.style.height=(g.v*window.innerHeight/100)+'px';
+      el.style.fontSize=Math.max(10,Math.min(18,g.v*window.innerHeight/100/5.5))+'px';
+      ziele.appendChild(el);
+      var f={el:el,g:g,d:d,ok:0,kurz:0,dopp:0,letzt:0,breite:0};felder.push(f);zeigeFeld(f);
+    });
+  });
+}
+function zeigeFeld(f){f.el.innerHTML='<b>✓ '+f.ok+'</b><span>zu kurz '+f.kurz+'</span><span>doppelt '+f.dopp+'</span>'}
+function stat(){$('stat').textContent='Berührungen: '+nr+' · nicht erkannt: '+fehl+' · abgebrochen: '+abbruch}
+function zeige(){$('log').textContent=zeilen.slice(0,8).join('\n')}
+function feldAn(x,y){
+  for(var i=0;i<felder.length;i++){var b=felder[i].el.getBoundingClientRect();
+    if(x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom)return felder[i]}
+  return null;
+}
 feld.addEventListener('pointerdown',function(e){
   e.preventDefault();
   var r=feld.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
@@ -41,33 +69,53 @@ feld.addEventListener('pointerdown',function(e){
   var g=Math.max(50,w,h);
   p.style.cssText='left:'+x+'px;top:'+y+'px;width:'+g+'px;height:'+g+'px';
   p.textContent=++nr;feld.appendChild(p);
-  var info='';
+  setTimeout(function(){if(p.parentNode)p.parentNode.removeChild(p)},4000);
+  var info='',f=null;
   if(ziele.style.display==='grid'){
-    var z=null;
-    [].forEach.call(ziele.children,function(c){var b=c.getBoundingClientRect();if(e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom)z=c});
-    if(Date.now()<gesperrtBis)info=' · gesperrt (Nachprall)';
-    else if(z){gesperrtBis=Date.now()+1500;z.classList.add('treffer');info=' · FELD '+z.textContent;setTimeout(function(){z.classList.remove('treffer')},1500)}
-    else info=' · daneben';
+    f=feldAn(e.clientX,e.clientY);
+    if(!f)info=' · daneben';
+    else if(e.timeStamp-f.letzt<600){f.dopp++;info=' · doppelt (Nachprall?)';zeigeFeld(f)}
+    else info=' · '+f.g.n+', '+f.d.n;
+    if(f)f.letzt=e.timeStamp;
   }
-  aktiv[e.pointerId]={n:nr,t:e.timeStamp,text:'#'+nr+'  '+e.pointerType+'  Ort '+Math.round(x)+'/'+Math.round(y)+'  Größe '+w+'×'+h+info};
-  zeilen.unshift(aktiv[e.pointerId].text);zeige();stat();
+  aktiv[e.pointerId]={t:e.timeStamp,f:f,w:Math.max(w,h),text:'#'+nr+'  '+e.pointerType+'  Größe '+w+'×'+h+info};
+  zeilen.unshift(aktiv[e.pointerId].text);aktiv[e.pointerId].i=zeilen.length;zeige();stat();
 });
 function ende(e){
   var a=aktiv[e.pointerId];if(!a)return;delete aktiv[e.pointerId];
   var ab=e.type==='pointercancel';if(ab)abbruch++;
-  var i=zeilen.indexOf(a.text);
-  if(i>=0)zeilen[i]=a.text+'  Dauer '+Math.round(e.timeStamp-a.t)+' ms'+(ab?'  ABGEBROCHEN':'');
+  var dauer=Math.round(e.timeStamp-a.t),i=zeilen.indexOf(a.text),zusatz='';
+  if(a.f&&!ab&&a.text.indexOf('doppelt')<0){
+    var f=a.f;
+    if(dauer>=f.d.ms){f.ok++;zusatz='  → gültig';f.el.className='ziel treffer'}
+    else{f.kurz++;zusatz='  → zu kurz';f.el.className='ziel kurz'}
+    zeigeFeld(f);setTimeout(function(){f.el.className='ziel'},800);
+  }
+  if(i>=0)zeilen[i]=a.text+'  Dauer '+dauer+' ms'+zusatz+(ab?'  ABGEBROCHEN':'');
   zeige();stat();
 }
 window.addEventListener('pointerup',ende);
 window.addEventListener('pointercancel',ende);
 document.addEventListener('contextmenu',function(e){e.preventDefault()});
 document.addEventListener('touchmove',function(e){e.preventDefault()},{passive:false});
-$('modus').onclick=function(){var an=ziele.style.display!=='grid';ziele.style.display=an?'grid':'none';this.textContent=an?'Zielfelder ausblenden':'Zielfelder zeigen'};
-$('leeren').onclick=function(){nr=abbruch=gesperrtBis=0;aktiv={};zeilen=[];[].forEach.call(feld.querySelectorAll('.punkt'),function(p){p.remove()});zeige();stat()};
+$('modus').onclick=function(){
+  var an=ziele.style.display!=='grid';ziele.style.display=an?'grid':'none';
+  this.textContent=an?'Testfelder ausblenden':'Testfelder zeigen';
+  if(an)bauFelder();
+};
+$('fehl').onclick=function(){fehl++;stat()};
+$('aus').onclick=function(){
+  var t=['Auswertung','Würfe nicht erkannt: '+fehl+', Abbrüche: '+abbruch];
+  felder.forEach(function(f){t.push(f.g.n+' / '+f.d.n+': gültig '+f.ok+', zu kurz '+f.kurz+', doppelt '+f.dopp)});
+  zeilen=t;$('log').style.overflow='auto';$('log').textContent=t.join('\n');
+  $('log').style.height='34vh';
+};
+$('leeren').onclick=function(){nr=abbruch=fehl=0;aktiv={};zeilen=[];
+  [].forEach.call(feld.querySelectorAll('.punkt'),function(p){p.remove()});
+  $('log').style.height='';$('log').style.overflow='';
+  if(ziele.style.display==='grid')bauFelder();zeige();stat()};
 $('voll').onclick=function(){var d=document.documentElement;if(document.fullscreenElement)document.exitFullscreen();else if(d.requestFullscreen)d.requestFullscreen()};
-// ältere Browser kennen "inset" nicht
-ziele.style.top=ziele.style.left=ziele.style.right=ziele.style.bottom='0';
+window.addEventListener('resize',function(){if(ziele.style.display==='grid')bauFelder()});
 stat();
 </script>
 </body>
